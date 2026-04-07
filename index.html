@@ -65,18 +65,23 @@
             
             <section class="space-y-4">
                 <div class="flex items-center justify-between">
-                    <h2 class="text-xl font-black italic uppercase">Registos de Ponto</h2>
+                    <h2 class="text-xl font-black italic uppercase text-white">Registos Diários</h2>
                     <input type="date" id="filtro-data" onchange="renderizarTabelaAdmin()" class="bg-blue-600/10 text-blue-500 font-bold p-2 rounded-xl text-xs outline-none border border-blue-500/20">
                 </div>
-                <div class="glass-card rounded-[2rem] overflow-hidden">
-                    <table class="w-full text-left text-sm">
+                <div class="glass-card rounded-[2rem] overflow-hidden overflow-x-auto">
+                    <table class="w-full text-left text-sm min-w-[500px]">
                         <thead class="bg-white/5 text-[9px] uppercase font-black text-slate-500">
-                            <tr><th class="p-4">Nome</th><th class="p-4">Entrada</th><th class="p-4">Saída</th></tr>
+                            <tr>
+                                <th class="p-4">Nome</th>
+                                <th class="p-4 text-emerald-500">Entrada</th>
+                                <th class="p-4 text-rose-500">Saída</th>
+                                <th class="p-4 text-center">Ações</th>
+                            </tr>
                         </thead>
                         <tbody id="tabela-admin-corpo" class="divide-y divide-white/5"></tbody>
                     </table>
                 </div>
-                <button onclick="exportarExcel()" class="w-full py-4 glass-card rounded-2xl font-bold text-emerald-500 text-sm">Exportar CSV (Google Sheets)</button>
+                <button onclick="exportarExcel()" class="w-full py-4 glass-card rounded-2xl font-bold text-emerald-500 text-sm hover:bg-emerald-500/5 transition-all">Exportar CSV (Google Sheets)</button>
             </section>
 
             <section class="space-y-4">
@@ -84,17 +89,17 @@
                 <div class="glass-card p-6 rounded-[2rem] grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                     <div>
                         <label class="text-[9px] font-black uppercase text-slate-500 ml-2">Nome Completo</label>
-                        <input type="text" id="add-nome" class="w-full bg-slate-900/50 border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500" placeholder="Ex: Maria João">
+                        <input type="text" id="add-nome" class="w-full bg-slate-900/50 border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500 text-white" placeholder="Ex: Maria João">
                     </div>
                     <div>
                         <label class="text-[9px] font-black uppercase text-slate-500 ml-2">Utilizador (Login)</label>
-                        <input type="text" id="add-user" class="w-full bg-slate-900/50 border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500" placeholder="Ex: maria_j">
+                        <input type="text" id="add-user" class="w-full bg-slate-900/50 border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500 text-white" placeholder="Ex: maria_j">
                     </div>
                     <div>
                         <label class="text-[9px] font-black uppercase text-slate-500 ml-2">Palavra-Passe</label>
-                        <input type="text" id="add-pass" class="w-full bg-slate-900/50 border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500" placeholder="Ex: 1234">
+                        <input type="text" id="add-pass" class="w-full bg-slate-900/50 border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500 text-white" placeholder="Ex: 1234">
                     </div>
-                    <button onclick="adicionarMembro()" class="bg-blue-600 hover:bg-blue-500 py-3 rounded-xl font-bold uppercase text-xs neo-click">Adicionar</button>
+                    <button onclick="adicionarMembro()" class="bg-blue-600 hover:bg-blue-500 py-3 rounded-xl font-bold uppercase text-xs neo-click text-white">Adicionar</button>
                 </div>
             </section>
 
@@ -115,7 +120,6 @@
                     </table>
                 </div>
             </section>
-
         </main>
 
         <div id="admin-nav" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm glass-card rounded-full p-2 flex justify-around shadow-2xl border-white/20">
@@ -127,7 +131,6 @@
     <script>
         const DB_KEY = 'i3o_ponto_v11';
         
-        // Memória de Utilizadores (Carregada ao iniciar)
         let equipa = JSON.parse(localStorage.getItem('i3o_equipa')) || {
             "andre": { nome: "André", role: "USER", pass: "1234" },
             "carlos": { nome: "Carlos", role: "USER", pass: "1234" },
@@ -160,6 +163,51 @@
             } else { alert("Acesso Inválido."); }
         }
 
+        // --- SISTEMA DE GESTÃO (ELIMINAR REGISTOS) ---
+
+        function renderizarTabelaAdmin() {
+            const filtro = document.getElementById('filtro-data').value;
+            const db = JSON.parse(localStorage.getItem(DB_KEY) || '[]');
+            const filtrados = db.filter(r => r.dataISO === filtro);
+            
+            // Agrupar por nome para visualização limpa
+            const agrupado = {};
+            filtrados.forEach((r, index) => {
+                if(!agrupado[r.nome]) agrupado[r.nome] = { e: '--:--', s: '--:--', raw: [] };
+                if(r.tipo === 'ENTRADA') agrupado[r.nome].e = r.hora;
+                if(r.tipo === 'SAÍDA') agrupado[r.nome].s = r.hora;
+                agrupado[r.nome].raw.push({ index: db.indexOf(r), tipo: r.tipo });
+            });
+
+            const corpo = document.getElementById('tabela-admin-corpo');
+            if (Object.keys(agrupado).length === 0) {
+                corpo.innerHTML = '<tr><td colspan="4" class="p-10 text-center text-slate-600 uppercase text-xs font-bold">Sem registos nesta data</td></tr>';
+                return;
+            }
+
+            corpo.innerHTML = Object.entries(agrupado).map(([nome, dados]) => `
+                <tr class="text-xs font-bold">
+                    <td class="p-4 text-white">${nome}</td>
+                    <td class="p-4 text-emerald-400">${dados.e}</td>
+                    <td class="p-4 text-rose-400">${dados.s}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="limparDiaMembro('${nome}', '${filtro}')" class="bg-rose-500/10 text-rose-500 px-3 py-1 rounded-lg text-[10px] uppercase hover:bg-rose-500 hover:text-white transition-all">Limpar Dia</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function limparDiaMembro(nome, data) {
+            if(confirm(`Deseja eliminar TODOS os registos de ${nome} no dia ${data}?`)) {
+                let db = JSON.parse(localStorage.getItem(DB_KEY) || '[]');
+                // Mantém apenas os registos que NÃO pertencem a este utilizador nesta data
+                const novaDb = db.filter(r => !(r.nome === nome && r.dataISO === data));
+                localStorage.setItem(DB_KEY, JSON.stringify(novaDb));
+                renderizarTabelaAdmin();
+                atualizarUI(); // Para atualizar os botões se o admin apagar o seu próprio registo
+            }
+        }
+
         // --- GESTÃO DE UTILIZADORES ---
 
         function renderizarGestaoUsuarios() {
@@ -170,7 +218,7 @@
                         <input type="text" id="edit-nome-${id}" value="${dados.nome}" class="bg-white/5 border border-white/10 rounded-lg px-2 py-1 w-full outline-none focus:border-blue-500 text-white font-bold">
                     </td>
                     <td class="p-3">
-                        <input type="text" id="edit-id-${id}" value="${id}" class="bg-white/5 border border-white/10 rounded-lg px-2 py-1 w-full outline-none focus:border-blue-500 text-slate-400">
+                        <input type="text" id="edit-id-${id}" value="${id}" class="bg-white/5 border border-white/10 rounded-lg px-2 py-1 w-full outline-none focus:border-blue-500 text-slate-400 font-mono">
                     </td>
                     <td class="p-3">
                         <input type="text" id="edit-pass-${id}" value="${dados.pass}" class="bg-white/5 border border-white/10 rounded-lg px-2 py-1 w-full outline-none focus:border-blue-500 text-blue-400">
@@ -179,7 +227,7 @@
                         <button onclick="salvarAlteracoes('${id}')" class="bg-emerald-600/20 text-emerald-500 text-[10px] px-3 py-2 rounded-lg font-bold uppercase neo-click">OK</button>
                     </td>
                     <td class="p-3 text-center">
-                        ${id === 'admin' ? '-' : `<button onclick="removerMembro('${id}')" class="text-rose-500 text-[10px] font-bold">Eliminar</button>`}
+                        ${id === 'admin' ? '-' : `<button onclick="removerMembro('${id}')" class="text-rose-500 text-[10px] font-bold uppercase hover:underline">Eliminar</button>`}
                     </td>
                 </tr>
             `).join('');
@@ -191,7 +239,7 @@
             const p = document.getElementById('add-pass').value.trim();
 
             if(!n || !u || !p) return alert("Preencha todos os campos!");
-            if(equipa[u]) return alert("Esse utilizador já existe!");
+            if(equipa[u]) return alert("Utilizador já existe!");
 
             equipa[u] = { nome: n, role: "USER", pass: p };
             salvarEquipaLocal();
@@ -200,7 +248,7 @@
             document.getElementById('add-nome').value = '';
             document.getElementById('add-user').value = '';
             document.getElementById('add-pass').value = '';
-            alert("Colaborador adicionado!");
+            alert("Sucesso!");
         }
 
         function salvarAlteracoes(antigoId) {
@@ -214,11 +262,11 @@
             equipa[novoId] = { ...dadosOriginais, nome: novoNome, pass: novaPass };
             salvarEquipaLocal();
             renderizarGestaoUsuarios();
-            alert("Dados atualizados!");
+            alert("Atualizado!");
         }
 
         function removerMembro(id) {
-            if(confirm(`Eliminar ${equipa[id].nome}?`)) {
+            if(confirm(`Eliminar utilizador ${equipa[id].nome}?`)) {
                 delete equipa[id];
                 salvarEquipaLocal();
                 renderizarGestaoUsuarios();
@@ -247,30 +295,25 @@
             const meusHoje = db.filter(r => r.nome === currentUser.nome && r.dataISO === hoje);
             const ultimo = meusHoje[meusHoje.length - 1];
 
-            document.getElementById('btn-entrada').classList.toggle('btn-locked', !!(ultimo && ultimo.tipo === 'ENTRADA'));
-            document.getElementById('btn-saida').classList.toggle('btn-locked', !ultimo || ultimo.tipo === 'SAÍDA');
+            const btnE = document.getElementById('btn-entrada');
+            const btnS = document.getElementById('btn-saida');
+
+            if(btnE && btnS) {
+                btnE.classList.toggle('btn-locked', !!(ultimo && ultimo.tipo === 'ENTRADA'));
+                btnS.classList.toggle('btn-locked', !ultimo || ultimo.tipo === 'SAÍDA');
+            }
 
             const historico = db.filter(r => r.nome === currentUser.nome).reverse().slice(0, 5);
-            document.getElementById('meu-historico-corpo').innerHTML = historico.map(r => `
-                <div class="glass-card p-4 rounded-2xl flex justify-between items-center border-l-4 ${r.tipo === 'ENTRADA' ? 'border-emerald-500' : 'border-rose-500'}">
-                    <div><p class="text-[10px] font-bold text-slate-500">${r.dataPT}</p><p class="font-extrabold italic uppercase text-xs text-white">${r.tipo}</p></div>
-                    <p class="text-xl font-black text-white">${r.hora}</p>
-                </div>`).join('');
+            const hCorpo = document.getElementById('meu-historico-corpo');
+            if(hCorpo) {
+                hCorpo.innerHTML = historico.map(r => `
+                    <div class="glass-card p-4 rounded-2xl flex justify-between items-center border-l-4 ${r.tipo === 'ENTRADA' ? 'border-emerald-500' : 'border-rose-500'}">
+                        <div><p class="text-[10px] font-bold text-slate-500">${r.dataPT}</p><p class="font-extrabold italic uppercase text-xs text-white">${r.tipo}</p></div>
+                        <p class="text-xl font-black text-white">${r.hora}</p>
+                    </div>`).join('');
+            }
 
-            if(currentUser.role === 'ADMIN') renderizarTabelaAdmin();
-        }
-
-        function renderizarTabelaAdmin() {
-            const filtro = document.getElementById('filtro-data').value;
-            const db = JSON.parse(localStorage.getItem(DB_KEY) || '[]');
-            const filtrados = db.filter(r => r.dataISO === filtro);
-            const agrupado = {};
-            filtrados.forEach(r => {
-                if(!agrupado[r.nome]) agrupado[r.nome] = { e: '--:--', s: '--:--' };
-                r.tipo === 'ENTRADA' ? agrupado[r.nome].e = r.hora : agrupado[r.nome].s = r.hora;
-            });
-            document.getElementById('tabela-admin-corpo').innerHTML = Object.entries(agrupado).map(([n, p]) => `
-                <tr class="text-xs font-bold"><td class="p-4 text-white">${n}</td><td class="p-4 text-emerald-400">${p.e}</td><td class="p-4 text-rose-400">${p.s}</td></tr>`).join('') || '<tr><td colspan="3" class="p-10 text-center text-slate-600">Sem registos</td></tr>';
+            if(currentUser && currentUser.role === 'ADMIN') renderizarTabelaAdmin();
         }
 
         function switchTab(t) {
@@ -284,12 +327,13 @@
 
         function exportarExcel() {
             const db = JSON.parse(localStorage.getItem(DB_KEY) || '[]');
+            if(db.length === 0) return alert("Não há dados para exportar.");
             let csv = "NOME;DATA;TIPO;HORA\n";
             db.forEach(r => { csv += `${r.nome};"${r.dataPT}";${r.tipo};${r.hora}\n`; });
             const blob = new Blob(["\ufeff", csv], { type: 'text/csv;charset=utf-8;' });
             const link = document.createElement("a");
             link.href = URL.createObjectURL(blob);
-            link.download = `Ponto_I3O_${new Date().toLocaleDateString('pt-PT')}.csv`;
+            link.download = `Relatorio_Ponto_I3O.csv`;
             link.click();
         }
 
